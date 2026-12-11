@@ -1,0 +1,3 @@
+{
+  "dbt": {"slots": 4, "description": "dbt models (Cosmos), one slot per model run", "include_deferred": false}
+}
