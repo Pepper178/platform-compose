@@ -49,6 +49,7 @@ make up                       # creates .env with random secrets, starts everyth
 make seed-samples             # Olist sample data: needs Kaggle credentials (Sample data)
 ```
 
+Which images are private, and why a public one needs no login: platform-images README, *Package visibility*.
 Then open the [URLs](#3-urls-and-logins) and run the DAG `dbt_olist` in Airflow (unpause it, then trigger it). The
 first `make up` pulls about 6 GB of images.
 
@@ -204,9 +205,10 @@ The schema (`samples/olist/schema.sql`) is a copy of platform-infra's; keep both
 
 - **Change a DAG or a model**: open a PR in platform-dags as usual. After the merge, its CI updates `deploy/dev`
   and git-sync brings it here (and to the cluster).
-- **Try a branch before merging**: set `DAGS_REF=<branch>` in `.env`, then `make up`. The branch must contain
-  `dbt/<project>/target/manifest.json` (run `dbt parse` and commit it on that branch, or the DAG fails to import).
-  Remove the line to go back to `deploy/dev`.
+- **Try work before merging**: git-sync needs a branch with `dbt/<project>/target/manifest.json`, which only
+  `deploy/dev` has. Push a throw-away `try/<name>` branch with the parsed manifest (`git add -f`; never on the PR
+  branch, or it ends up in `main`: recipe in platform-dags README, *A whole platform on one machine*), set
+  `DAGS_REF=try/<name>` in `.env`, then `make up`. Remove the line and `make up` to go back to `deploy/dev`.
 - **Use a fork**: `DAGS_REPO=https://github.com/<you>/platform-dags.git`. A private repository needs credentials:
   add `GITSYNC_USERNAME` and `GITSYNC_PASSWORD` (a token) to the `git-sync` service in a `compose.override.yml`.
 - **Run dbt by hand** inside the scheduler (same venv and profile as the DAG):
@@ -299,7 +301,7 @@ green `pr-checks`, linear history). No secrets in Git, ever: secrets belong in `
 | Symptom | Cause and fix |
 |---|---|
 | `make up` stops at `run make env` | `.env` is missing a value: run `make env` |
-| `denied` / `unauthorized` pulling `ghcr.io/...` | `docker login ghcr.io` with a token that has `read:packages` |
+| `denied` / `unauthorized` pulling `ghcr.io/...` | the package is private: `docker login ghcr.io` (classic token, `read:packages`), or make it public (platform-images README, *Package visibility*) |
 | `port is already allocated` | another program uses the port: set e.g. `AIRFLOW_PORT=18080` in `.env` |
 | An init service exited non-zero | `docker compose logs <service>`; fix, then `make up` (they are idempotent) |
 | `airflow-init`: no DAG checkout | `docker compose logs git-sync` (network, `DAGS_REPO`, `DAGS_REF`) |
