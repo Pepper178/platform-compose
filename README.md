@@ -22,6 +22,7 @@ contents list are generated: edit headings, then run `make docs`.
   - [2.3 How DAGs reach Airflow](#23-how-dags-reach-airflow)
   - [2.4 Compared with platform-infra](#24-compared-with-platform-infra)
 - [3. URLs and logins](#3-urls-and-logins)
+  - [3.1 HTTPS with your own CA](#31-https-with-your-own-ca)
 - [4. Accounts and secrets](#4-accounts-and-secrets)
   - [4.1 Rotate a secret](#41-rotate-a-secret)
   - [4.2 People in StarRocks](#42-people-in-starrocks)
@@ -50,7 +51,7 @@ make seed-samples             # Olist sample data: needs Kaggle credentials (Sam
 ```
 
 Which images are private, and why a public one needs no login: platform-images README, *Package visibility*.
-Then open the [URLs](#3-urls-and-logins) and run the DAG `dbt_olist` in Airflow (unpause it, then trigger it). The
+Then open http://data.localhost/airflow (all [URLs](#3-urls-and-logins)) and run the DAG `dbt_olist` in Airflow (unpause it, then trigger it). The
 first `make up` pulls about 6 GB of images.
 
 <sub>[↑ Contents](#contents)</sub>
@@ -61,6 +62,7 @@ first `make up` pulls about 6 GB of images.
 
 | Service | Image (platform-images) | Role |
 |---|---|---|
+| `traefik` | `traefik` | the one entry point: `<platform-url>/<service>`, same paths as the cluster ([URLs and logins](#3-urls-and-logins)) |
 | `postgres` | `postgresql` (CloudNativePG operand) | the one Postgres: databases `airflow`, `polaris`, `metabase`, `sample_olist` |
 | `silo` | `silo` (pgsty MinIO fork) | S3 object storage, buckets `warehouse`, `ldz`, `starrocks-data`, `airflow-logs`, `dbt-artifacts` |
 | `polaris` | `polaris` | Apache Polaris, Iceberg REST catalog `warehouse`, namespaces `stg`, `marts`, `cube`, `rpt` |
@@ -112,30 +114,59 @@ The DAG code is shared and unchanged: Cosmos runs dbt from `/opt/dbt-venv` in th
 | People and logins | lldap + Keycloak SSO, LDAP SQL logins | local accounts per service (admin from `.env`) |
 | StarRocks authorization | Apache Ranger | native roles `transformer`, `reader`, `reporter` |
 | Airflow executor | KubernetesExecutor (one pod per task) | LocalExecutor (tasks in the scheduler container) |
-| Entry point | `https://<host>/<service>` via Traefik, own CA | `http://localhost:<port>` per service |
+| Entry point | `https://<host>/<service>` via Traefik, own CA | `<platform-url>/<service>` via Traefik, HTTP or HTTPS with your own CA ([HTTPS with your own CA](#31-https-with-your-own-ca)) |
 | Images | `ghcr.io/<org>/...` | the same images and tags |
 
-Not here: ArgoCD, Vault, External Secrets, cert-manager, trust-manager, Traefik, Keycloak, lldap, Ranger,
+Not here: ArgoCD, Vault, External Secrets, cert-manager, trust-manager, Keycloak, lldap, Ranger,
 NetworkPolicies, backups.
 
 <sub>[↑ Contents](#contents)</sub>
 
 ## 3. URLs and logins
 
-Ports listen on `127.0.0.1` only (set `BIND_ADDRESS=0.0.0.0` in `.env` to open them to the network). Every port can
-be moved in `.env` (`AIRFLOW_PORT`, `METABASE_PORT`, `SILO_CONSOLE_PORT`, `POLARIS_PORT`, `STARROCKS_PORT`,
-`STARROCKS_HTTP_PORT`). Passwords are in `.env`: `grep <NAME> .env`.
+One host, one path per service, as on the cluster: Traefik (`config/traefik/dynamic/routes.yml`) listens on ports 80
+(HTTP) and 443 (HTTPS) and routes `<platform-url>/<service>` on both. `<platform-url>` is `PLATFORM_URL` in `.env`, default `http://data.localhost`:
+browsers and curl resolve every `*.localhost` name to this machine, so no DNS or hosts entry is needed. The only
+other port is StarRocks SQL, 9030. Both listen on `127.0.0.1` only; set `BIND_ADDRESS=0.0.0.0` to open them to the
+network, and then set `PLATFORM_URL` to the name or IP others use. Passwords are in `.env`: `grep <NAME> .env`.
 
 | What | URL / address | Login |
 |---|---|---|
-| Airflow | http://localhost:8080 | `admin` / `AIRFLOW_ADMIN_PASSWORD` |
-| Metabase | http://localhost:3000 | `METABASE_ADMIN_EMAIL` (default `admin@example.com`) / `METABASE_ADMIN_PASSWORD` |
-| Silo console | http://localhost:9001 | `silo-root` / `SILO_ROOT_PASSWORD` (break-glass) |
+| Airflow | `<platform-url>/airflow` (also where `<platform-url>/` leads) | `admin` / `AIRFLOW_ADMIN_PASSWORD` |
+| Metabase | `<platform-url>/metabase` | `METABASE_ADMIN_EMAIL` (default `admin@example.com`) / `METABASE_ADMIN_PASSWORD` |
+| Silo console | `<platform-url>/silo` | `silo-root` / `SILO_ROOT_PASSWORD` (break-glass) |
+| StarRocks FE UI | `<platform-url>/starrocks` | as StarRocks SQL |
+| Polaris REST | `<platform-url>/polaris/api/catalog` | client `root` / `POLARIS_ROOT_CLIENT_SECRET` (break-glass) |
 | StarRocks SQL | `localhost:9030` (MySQL protocol) | `root` / `STARROCKS_ROOT_PASSWORD` (break-glass), `dbt` / `DBT_STARROCKS_PASSWORD` |
-| StarRocks FE UI | http://localhost:8030 | as StarRocks SQL |
-| Polaris REST | http://localhost:8181/api/catalog | client `root` / `POLARIS_ROOT_CLIENT_SECRET` (break-glass) |
 
-SQL clients: in DBeaver use the StarRocks connection type with host, port, user and password (no TLS here).
+How each app copes with its path (same choices as platform-infra `manifests/routing/`): Airflow serves under
+`/airflow` itself (`[api] base_url`); Metabase and the Silo console get the prefix stripped and are told their public
+URL (`MB_SITE_URL`, `MINIO_BROWSER_REDIRECT_URL`); Polaris and the StarRocks FE UI only get it stripped. A new
+service: add a router, a service and (if the app has no base-path setting) a `stripPrefix` middleware to
+`routes.yml`; Traefik reloads the file without a restart.
+
+**Ports in use?** `HTTP_PORT`, `HTTPS_PORT` and `STARROCKS_PORT` in `.env` move them. A non-default port must also
+be in `PLATFORM_URL` (for example `HTTP_PORT=8000` and `PLATFORM_URL=http://data.localhost:8000`), because the apps
+build their links and redirects from it.
+
+SQL clients: in DBeaver use the StarRocks connection type with host, port, user and password (no TLS on 9030).
+
+### 3.1 HTTPS with your own CA
+
+Use a real name under your domain with a certificate from your own root CA (the one the cluster uses, so clients
+that trust the cluster trust this too). Pick a name of its own: never the cluster's `<host>`.
+
+1. DNS: point the name (for example `data-compose.<domain>`) at this machine, in your DNS or in each client's hosts
+   file. On this machine itself, `/etc/hosts`: `127.0.0.1 data-compose.<domain>`.
+2. Certificate: `make cert HOST=data-compose.<domain> CA_DIR=<dir>`, where `<dir>` holds the CA's `.crt` and `.key`
+   (with platform-infra: its `bootstrap/ca/`). It writes `certs/tls.crt` and `certs/tls.key` (gitignored), valid 397
+   days; run it again to renew. Only the server key stays here; the CA key is read once and not copied.
+3. `.env`: `PLATFORM_URL=https://data-compose.<domain>` (and `BIND_ADDRESS=0.0.0.0` if other machines connect),
+   then `make up`. Traefik picks up a new certificate without a restart (`config/traefik/dynamic/tls.yml`).
+
+Without `certs/tls.crt` Traefik serves its own self-signed certificate on 443 (browsers warn); HTTP on 80 works
+either way. Plain HTTP is not redirected to HTTPS: with an `https://` `PLATFORM_URL`, links and redirects the apps
+generate use HTTPS anyway.
 
 <sub>[↑ Contents](#contents)</sub>
 
@@ -231,6 +262,7 @@ The schema (`samples/olist/schema.sql`) is a copy of platform-infra's; keep both
 | `make ps` / `make logs [SVC=<service>]` | status / follow logs |
 | `make init` | re-run only the init services |
 | `make dags-status` | platform-dags commit Airflow runs |
+| `make cert HOST=<name> CA_DIR=<dir>` | HTTPS certificate from your root CA ([HTTPS with your own CA](#31-https-with-your-own-ca)) |
 | `make reset` | delete all data (asks first) |
 
 Data lives in named volumes: `platform_postgres`, `platform_silo`, `platform_starrocks-fe-meta`,
@@ -260,6 +292,8 @@ Polaris and Airflow. Lower or raise them in those files and `compose.yml`.
 |---|---|
 | `compose.yml` | every service, image pins, start-up order |
 | `Makefile` | the commands ([Day-to-day operations](#7-day-to-day-operations)) |
+| `config/traefik/dynamic/` | `routes.yml` (routers, `stripPrefix` middlewares, backends), `tls.yml` (certificate from `certs/`) |
+| `certs/` | `tls.crt` + `tls.key` from `make cert` (gitignored) |
 | `config/postgres/` | entrypoint (initdb for the CloudNativePG image) and `init.sh` (roles, databases) |
 | `config/silo/` | `init.sh` (buckets, users, lifecycle) and `policies/*.json` |
 | `config/polaris/` | `admin-bootstrap.sh` (realm), `polaris-init.py` (catalog, namespaces, roles, principal) |
@@ -267,7 +301,7 @@ Polaris and Airflow. Lower or raise them in those files and `compose.yml`.
 | `config/airflow/` | `init.sh` (DB migration, pools), `pools.json` |
 | `config/metabase/` | `metabase-init.py` (setup, StarRocks connections) |
 | `samples/olist/schema.sql` | `sample_olist` schema (copy of platform-infra's) |
-| `scripts/` | `init-env.sh` (`make env`), `wait-ready.sh` (end of `make up`), `seed-samples.sh`, `md_toc.py` (README numbering, same in every repo) |
+| `scripts/` | `init-env.sh` (`make env`), `wait-ready.sh` (end of `make up`), `make-cert.sh` (`make cert`), `seed-samples.sh`, `md_toc.py` (README numbering, same in every repo) |
 
 The init scripts are compose editions of platform-infra's (named in each file's header); when you fix one, check
 whether the other needs the same fix.
@@ -302,7 +336,9 @@ green `pr-checks`, linear history). No secrets in Git, ever: secrets belong in `
 |---|---|
 | `make up` stops at `run make env` | `.env` is missing a value: run `make env` |
 | `denied` / `unauthorized` pulling `ghcr.io/...` | the package is private: `docker login ghcr.io` (classic token, `read:packages`), or make it public (platform-images README, *Package visibility*) |
-| `port is already allocated` | another program uses the port: set e.g. `AIRFLOW_PORT=18080` in `.env` |
+| `port is already allocated` | another program uses port 80, 443 or 9030: set `HTTP_PORT` / `HTTPS_PORT` (and the same port in `PLATFORM_URL`) or `STARROCKS_PORT` in `.env` |
+| Browser warns about the certificate | no `certs/tls.crt` (Traefik's self-signed one is served), the name differs from `HOST` of `make cert`, or the client does not trust your root CA |
+| A UI loads without styles or redirects to the wrong address | `PLATFORM_URL` does not match the address in the browser (host and port): fix it in `.env`, then `make up` |
 | An init service exited non-zero | `docker compose logs <service>`; fix, then `make up` (they are idempotent) |
 | `airflow-init`: no DAG checkout | `docker compose logs git-sync` (network, `DAGS_REPO`, `DAGS_REF`) |
 | DAG import error `manifest.json` | the synced branch has no `dbt/<project>/target/manifest.json` (see [Working with DAGs and dbt](#6-working-with-dags-and-dbt)) |
