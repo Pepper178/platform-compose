@@ -63,8 +63,8 @@ services:
       - ./config/traefik/dynamic:/etc/traefik/dynamic:ro
       - ./certs:/certs:ro
     ports:
-      - "${BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-80}:8000"
-      - "${BIND_ADDRESS:-127.0.0.1}:${HTTPS_PORT:-443}:8443"
+      - "${BIND_ADDRESS:?run make env}:${HTTP_PORT:-80}:8000"
+      - "${BIND_ADDRESS:?run make env}:${HTTPS_PORT:-443}:8443"
     healthcheck:
       test: ["CMD", "traefik", "healthcheck", "--ping", "--ping.entrypoint=web", "--entrypoints.web.address=:8000"]
       interval: 10s
@@ -112,7 +112,7 @@ services:
     environment:
       MINIO_ROOT_USER: silo-root
       MINIO_ROOT_PASSWORD: ${SILO_ROOT_PASSWORD:?run make env}
-      MINIO_BROWSER_REDIRECT_URL: ${PLATFORM_URL:-http://data.localhost}/silo   # console behind traefik (/silo)
+      MINIO_BROWSER_REDIRECT_URL: ${PLATFORM_URL:?run make env}/silo   # console behind traefik (/silo)
     volumes:
       - silo:/data
     healthcheck:
@@ -205,7 +205,7 @@ services:
       - ./config/starrocks/fe.conf:/opt/starrocks/fe/conf/fe.conf:ro
       - starrocks-fe-meta:/opt/starrocks/fe/meta
     ports:
-      - "${BIND_ADDRESS:-127.0.0.1}:${STARROCKS_PORT:-9030}:9030"   # MySQL protocol (DBeaver, dbt from a laptop)
+      - "${BIND_ADDRESS:?run make env}:${STARROCKS_PORT:-9030}:9030"   # MySQL protocol (DBeaver, dbt from a laptop)
       # FE web UI: ${PLATFORM_URL}/starrocks (traefik)
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8030/api/health >/dev/null"]
@@ -291,7 +291,7 @@ services:
       AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/passwords.json   # written by the api-server
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD}@postgres:5432/airflow
       AIRFLOW__API__SECRET_KEY: ${AIRFLOW_API_SECRET_KEY:?run make env}
-      AIRFLOW__API__BASE_URL: ${PLATFORM_URL:-http://data.localhost}/airflow
+      AIRFLOW__API__BASE_URL: ${PLATFORM_URL:?run make env}/airflow
       AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:?run make env}
       AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "60"
       # Task logs and dbt artifacts go to Silo (user airflow), like on the cluster.
@@ -382,7 +382,7 @@ services:
       MB_DB_PASS: ${METABASE_DB_PASSWORD}
       MB_ENCRYPTION_SECRET_KEY: ${METABASE_ENCRYPTION_KEY:?run make env}
       MB_SITE_NAME: Data Platform
-      MB_SITE_URL: ${PLATFORM_URL:-http://data.localhost}/metabase/   # traefik strips /metabase
+      MB_SITE_URL: ${PLATFORM_URL:?run make env}/metabase/   # traefik strips /metabase
       MB_LOAD_SAMPLE_CONTENT: "false"
       MB_ANON_TRACKING_ENABLED: "false"
       MB_CHECK_FOR_UPDATES: "false"
