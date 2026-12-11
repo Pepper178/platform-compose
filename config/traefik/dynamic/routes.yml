@@ -1,0 +1,69 @@
+# Traefik dynamic configuration (file provider): one entry point, one path per service.
+# Same paths and the same per-app choices as platform-infra manifests/routing/:
+#   - an app with its own base-path setting gets the path as-is (Airflow: [api] base_url);
+#   - an app without one gets the prefix stripped and is told its public URL (Metabase MB_SITE_URL, Silo
+#     MINIO_BROWSER_REDIRECT_URL); Polaris and the StarRocks FE UI only need the strip.
+# Rules match the path only (any host name), so the platform works under data.localhost, an IP or a real name.
+# StarRocks SQL (TCP 9030) is published directly by the starrocks-fe service, not routed here.
+http:
+  routers:
+    airflow:
+      rule: PathPrefix(`/airflow`)
+      service: airflow
+    metabase-add-slash:
+      rule: Path(`/metabase`)
+      middlewares: [metabase-add-slash]
+      service: metabase
+    metabase:
+      rule: PathPrefix(`/metabase/`)
+      middlewares: [strip-metabase]
+      service: metabase
+    silo-add-slash:
+      rule: Path(`/silo`)
+      middlewares: [silo-add-slash]
+      service: silo-console
+    silo:
+      rule: PathPrefix(`/silo/`)
+      middlewares: [strip-silo]
+      service: silo-console
+    polaris:
+      rule: PathPrefix(`/polaris`)
+      middlewares: [strip-polaris]
+      service: polaris
+    starrocks:
+      rule: PathPrefix(`/starrocks`)
+      middlewares: [strip-starrocks]
+      service: starrocks-fe
+    home:
+      # the bare host: send people to Airflow
+      rule: Path(`/`)
+      middlewares: [home]
+      service: airflow
+
+  middlewares:
+    strip-metabase:
+      stripPrefix: {prefixes: [/metabase]}
+    strip-silo:
+      stripPrefix: {prefixes: [/silo]}
+    strip-polaris:
+      stripPrefix: {prefixes: [/polaris]}
+    strip-starrocks:
+      stripPrefix: {prefixes: [/starrocks]}
+    metabase-add-slash:
+      redirectRegex: {regex: '^(https?://[^/]+)/metabase$', replacement: '${1}/metabase/', permanent: true}
+    silo-add-slash:
+      redirectRegex: {regex: '^(https?://[^/]+)/silo$', replacement: '${1}/silo/', permanent: true}
+    home:
+      redirectRegex: {regex: '^(https?://[^/]+)/$', replacement: '${1}/airflow/', permanent: false}
+
+  services:
+    airflow:
+      loadBalancer: {servers: [{url: http://airflow-api-server:8080}]}
+    metabase:
+      loadBalancer: {servers: [{url: http://metabase:3000}]}
+    silo-console:
+      loadBalancer: {servers: [{url: http://silo:9001}]}
+    polaris:
+      loadBalancer: {servers: [{url: http://polaris:8181}]}
+    starrocks-fe:
+      loadBalancer: {servers: [{url: http://starrocks-fe:8030}]}

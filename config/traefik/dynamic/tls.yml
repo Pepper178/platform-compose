@@ -1,0 +1,9 @@
+# HTTPS certificate for the websecure entry point (port 443). certs/ is gitignored; fill it with
+# `make cert HOST=<name> CA_DIR=<dir>` (signed by your own root CA, as on the cluster). Without these files Traefik
+# logs an error and serves its built-in self-signed certificate instead; HTTP (port 80) works either way.
+tls:
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /certs/tls.crt
+        keyFile: /certs/tls.key

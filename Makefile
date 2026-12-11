@@ -4,7 +4,7 @@ COMPOSE := docker compose
 LOAD_DATE ?= $(shell date +%F)
 
 .DEFAULT_GOAL := help
-.PHONY: help env up down ps logs init seed-samples dags-status reset docs
+.PHONY: help env up down ps logs init seed-samples dags-status cert reset docs
 
 help: ## list the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
@@ -33,6 +33,9 @@ init: ## re-run every init service (e.g. after editing .env)
 
 seed-samples: ## load the Olist samples into sample_olist + ldz [LOAD_DATE=yyyy-mm-dd]
 	@LOAD_DATE=$(LOAD_DATE) scripts/seed-samples.sh
+
+cert: ## HTTPS certificate signed by your root CA: HOST=<name> CA_DIR=<dir with ca .crt/.key>
+	@HOST=$(HOST) CA_DIR=$(CA_DIR) scripts/make-cert.sh
 
 dags-status: ## which platform-dags commit Airflow is running
 	@$(COMPOSE) exec -T git-sync sh -c 'cd /git/current && git log -1 --format="%h %cd %s" --date=iso' 2>/dev/null \
