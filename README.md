@@ -44,7 +44,7 @@ Requirements: Docker Engine 24+ with Compose v2.24+, `make`, `openssl`, 4 CPUs a
 
 ```bash
 git clone git@github.com:<org>/platform-compose.git && cd platform-compose
-docker login ghcr.io          # GitHub user + a token with read:packages (some platform images are private)
+docker login ghcr.io          # only if some images are private: classic token with read:packages
 make up                       # creates .env with random secrets, starts everything, waits until all is ready
 make seed-samples             # Olist sample data: needs Kaggle credentials (Sample data)
 ```

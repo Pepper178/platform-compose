@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # postgres-init (one-shot, every `make up`): one role + one database per service, passwords from .env.
+# Compose edition of platform-infra manifests/postgres/databases.yaml (Database CRs) and role-secrets.yaml.
 # Idempotent: creates what is missing and re-applies every password, so a rotated .env value takes effect on the
 # next run. SQL goes to psql on stdin; passwords never appear in argv or in the log.
 set -euo pipefail

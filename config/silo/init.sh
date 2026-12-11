@@ -1,5 +1,6 @@
 #!/bin/sh
 # silo-init (one-shot, every `make up`): buckets, policies (policies/*.json) and one user per service.
+# Compose edition of platform-infra values/base/silo.yaml (buckets, policies, users) and its bucket-lifecycle Job.
 # Idempotent: existing buckets are kept, policies and user secrets are re-applied (a rotated .env value takes effect
 # on the next run). Credentials go through MC_HOST_* env vars, never argv.
 set -eu
