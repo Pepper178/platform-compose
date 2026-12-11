@@ -125,7 +125,7 @@ NetworkPolicies, backups.
 ## 3. URLs and logins
 
 One host, one path per service, as on the cluster: Traefik (`config/traefik/dynamic/routes.yml`) listens on ports 80
-(HTTP) and 443 (HTTPS) and routes `<platform-url>/<service>` on both. `<platform-url>` is `PLATFORM_URL` in `.env`, default `http://data.localhost`:
+(HTTP) and 443 (HTTPS) and routes `<platform-url>/<service>` on both. `<platform-url>` is `PLATFORM_URL` in `.env` (written by `make env` as `http://data.localhost`):
 browsers and curl resolve every `*.localhost` name to this machine, so no DNS or hosts entry is needed. The only
 other port is StarRocks SQL, 9030. Both listen on `127.0.0.1` only; set `BIND_ADDRESS=0.0.0.0` to open them to the
 network, and then set `PLATFORM_URL` to the name or IP others use. Passwords are in `.env`: `grep <NAME> .env`.
@@ -172,8 +172,10 @@ generate use HTTPS anyway.
 
 ## 4. Accounts and secrets
 
-`make env` (run by `make up`) writes every secret into `.env` with `openssl rand`. It never overwrites a value that is
-set, so it is safe to re-run. `.env` must never be committed (it is in `.gitignore`; CI runs gitleaks).
+`make env` (run by `make up`) writes the settings `PLATFORM_URL` and `BIND_ADDRESS` with their defaults (each with a
+comment saying what it does) and every secret into `.env`, secrets with `openssl rand`. It never overwrites a value
+that is set, so it is safe to re-run, and an existing `.env` gets new variables appended. Change a setting by editing
+its line, then `make up`. `.env` must never be committed (it is in `.gitignore`; CI runs gitleaks).
 
 | Account | Where | Used by |
 |---|---|---|
