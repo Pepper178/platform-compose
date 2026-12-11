@@ -1,0 +1,69 @@
+# PR checks: compose file validity, shell and Python lint, secret scan, README contents/links.
+# `pr-checks` is the required status check (branch protection).
+name: pr
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_VERSION: v8.30.1
+  SHELLCHECK_IMAGE: docker.io/koalaman/shellcheck:v0.11.0
+  PYTHON_IMAGE: ghcr.io/pepper178/python:3.12.16-slim-348f22e
+  RUFF_VERSION: "0.17.6"
+
+jobs:
+  compose:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: docker compose config (with a throw-away .env from make env)
+        run: |
+          scripts/init-env.sh
+          docker compose config -q
+          docker compose config --services | sort | tr '\n' ' '
+          rm -f .env
+
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: shellcheck
+        run: docker run --rm -v "$PWD:/repo" -w /repo "$SHELLCHECK_IMAGE" -x scripts/*.sh config/*/*.sh
+      - name: ruff
+        run: |
+          docker run --rm -u "$(id -u):0" -e HOME=/tmp -v "$PWD:/repo" -w /repo "$PYTHON_IMAGE" sh -ec "
+            pip -q install --user --no-warn-script-location ruff==$RUFF_VERSION
+            export PATH=\$HOME/.local/bin:\$PATH
+            ruff check config scripts
+            ruff format --check config scripts"
+      - name: README numbering, contents lists and links (fix locally with python3 scripts/md_toc.py)
+        run: python3 scripts/md_toc.py --check
+
+  gitleaks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: {fetch-depth: 0}
+      - name: gitleaks
+        env:
+          RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || '' }}
+        run: |
+          opts=(); [[ -n "$RANGE" ]] && opts=(--log-opts="$RANGE")
+          docker run --rm -v "$PWD:/repo" -w /repo "ghcr.io/gitleaks/gitleaks:${GITLEAKS_VERSION}" \
+            git . --redact --no-banner --exit-code 1 "${opts[@]}"
+
+  pr-checks:
+    needs: [compose, lint, gitleaks]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          echo "compose=${{ needs.compose.result }} lint=${{ needs.lint.result }} gitleaks=${{ needs.gitleaks.result }}"
+          [ "${{ needs.compose.result }}" = success ] && [ "${{ needs.lint.result }}" = success ] \
+            && [ "${{ needs.gitleaks.result }}" = success ]
