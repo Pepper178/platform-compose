@@ -67,6 +67,7 @@ first `make up` pulls about 6 GB of images.
 | `silo` | `silo` (pgsty MinIO fork) | S3 object storage, buckets `warehouse`, `ldz`, `starrocks-data`, `airflow-logs`, `dbt-artifacts` |
 | `polaris` | `polaris` | Apache Polaris, Iceberg REST catalog `warehouse`, namespaces `stg`, `marts`, `cube`, `rpt` |
 | `starrocks-fe`, `starrocks-cn` | `starrocks`, `starrocks-cn` | StarRocks shared-data (data on `s3://starrocks-data`); catalogs `warehouse`, `raw_olist`, database `raw_ldz` |
+| `starrocks-ui` | `nginx` | adds the `/starrocks` prefix to the links of the FE web UI (`config/starrocks/ui-proxy.conf`) |
 | `git-sync` | `git-sync` | checks out platform-dags branch `deploy/dev` every 30 s |
 | `airflow-*` | `airflow` (with Cosmos and dbt in `/opt/dbt-venv`) | Airflow 3, LocalExecutor: `api-server`, `scheduler`, `dag-processor`, `triggerer` |
 | `metabase` | `metabase` | Metabase (open source), reads `warehouse.rpt` and `warehouse.cube` |
@@ -141,7 +142,8 @@ network, and then set `PLATFORM_URL` to the name or IP others use. Passwords are
 
 How each app copes with its path (same choices as platform-infra `manifests/routing/`): Airflow serves under
 `/airflow` itself (`[api] base_url`); Metabase and the Silo console get the prefix stripped and are told their public
-URL (`MB_SITE_URL`, `MINIO_BROWSER_REDIRECT_URL`); Polaris and the StarRocks FE UI only get it stripped. A new
+URL (`MB_SITE_URL`, `MINIO_BROWSER_REDIRECT_URL`); Polaris only gets it stripped; the StarRocks FE UI
+also passes through `starrocks-ui` (nginx), which adds the prefix to its links. A new
 service: add a router, a service and (if the app has no base-path setting) a `stripPrefix` middleware to
 `routes.yml`; Traefik reloads the file without a restart.
 

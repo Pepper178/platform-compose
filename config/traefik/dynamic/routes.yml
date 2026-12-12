@@ -2,7 +2,8 @@
 # Same paths and the same per-app choices as platform-infra manifests/routing/:
 #   - an app with its own base-path setting gets the path as-is (Airflow: [api] base_url);
 #   - an app without one gets the prefix stripped and is told its public URL (Metabase MB_SITE_URL, Silo
-#     MINIO_BROWSER_REDIRECT_URL); Polaris and the StarRocks FE UI only need the strip.
+#     MINIO_BROWSER_REDIRECT_URL); Polaris only needs the strip; the StarRocks FE UI
+#     also goes through starrocks-ui, which adds the prefix to its links.
 # Rules match the path only (any host name), so the platform works under data.localhost, an IP or a real name.
 # StarRocks SQL (TCP 9030) is published directly by the starrocks-fe service, not routed here.
 http:
@@ -33,7 +34,7 @@ http:
     starrocks:
       rule: PathPrefix(`/starrocks`)
       middlewares: [strip-starrocks]
-      service: starrocks-fe
+      service: starrocks-ui
     home:
       # the bare host: send people to Airflow
       rule: Path(`/`)
@@ -65,5 +66,5 @@ http:
       loadBalancer: {servers: [{url: http://silo:9001}]}
     polaris:
       loadBalancer: {servers: [{url: http://polaris:8181}]}
-    starrocks-fe:
-      loadBalancer: {servers: [{url: http://starrocks-fe:8030}]}
+    starrocks-ui:
+      loadBalancer: {servers: [{url: http://starrocks-ui:8031}]}
