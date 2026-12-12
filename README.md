@@ -6,7 +6,7 @@ and DAG development. Same images, same names, same DAG delivery; no cluster, no 
 
 - **platform-images**: every container image used here (`ghcr.io/<org>/...`), the same ones the cluster runs.
 - **platform-dags**: Airflow DAGs and dbt projects. Airflow syncs them from GitHub with git-sync, as on the cluster.
-- **platform-infra**: the full platform (Kubernetes, ArgoCD, Vault, Keycloak, Ranger, ...).
+- **platform-infra**: the full platform (Kubernetes, ArgoCD, Vault, LDAP, Ranger, ...).
 
 How to read this guide: [Quick start](#1-quick-start) gets it running; [Architecture](#2-architecture) explains what runs
 and how it starts; the sections after that are for using, changing and troubleshooting it. Section numbers and the
@@ -111,13 +111,13 @@ The DAG code is shared and unchanged: Cosmos runs dbt from `/opt/dbt-venv` in th
 | Deployment | ArgoCD, Helm charts, sync waves | `compose.yml`, `depends_on` |
 | Secrets | Vault + External Secrets | `.env` (generated, mode 0600, gitignored) |
 | Postgres | CloudNativePG cluster, nightly dumps | one container, no backups |
-| People and logins | lldap + Keycloak SSO, LDAP SQL logins | local accounts per service (admin from `.env`) |
+| People and logins | lldap: one LDAP login for every service | local accounts per service (admin from `.env`) |
 | StarRocks authorization | Apache Ranger | native roles `transformer`, `reader`, `reporter` |
 | Airflow executor | KubernetesExecutor (one pod per task) | LocalExecutor (tasks in the scheduler container) |
 | Entry point | `https://<host>/<service>` via Traefik, own CA | `<platform-url>/<service>` via Traefik, HTTP or HTTPS with your own CA ([HTTPS with your own CA](#31-https-with-your-own-ca)) |
 | Images | `ghcr.io/<org>/...` | the same images and tags |
 
-Not here: ArgoCD, Vault, External Secrets, cert-manager, trust-manager, Keycloak, lldap, Ranger,
+Not here: ArgoCD, Vault, External Secrets, cert-manager, trust-manager, lldap, Ranger,
 NetworkPolicies, backups.
 
 <sub>[↑ Contents](#contents)</sub>
