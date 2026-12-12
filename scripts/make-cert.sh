@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # make cert HOST=<name> CA_DIR=<dir>: issue the HTTPS server certificate for Traefik, signed by your own root CA.
 # CA_DIR holds the CA certificate and key: <name>.crt + <name>.key (e.g. platform-infra bootstrap/ca/ with
-# pepper-root-ca.crt/.key), or set CA_CRT and CA_KEY. Writes certs/tls.crt (server + CA) and certs/tls.key (0600).
+# root-ca.crt/.key), or set CA_CRT and CA_KEY. Writes certs/tls.crt (server + CA) and certs/tls.key (0600).
 # Re-run to renew (397 days). Clients must trust the root CA, the same import as for the cluster.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
