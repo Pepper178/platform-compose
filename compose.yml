@@ -22,7 +22,7 @@ x-images:
   polaris-admin: &img-polaris-admin ${POLARIS_ADMIN_IMAGE:-ghcr.io/pepper178/polaris-admin-tool:1.8.0-348f22e}
   starrocks-fe: &img-starrocks-fe ${STARROCKS_FE_IMAGE:-ghcr.io/pepper178/starrocks:4.1.8-1e8e6de}
   starrocks-cn: &img-starrocks-cn ${STARROCKS_CN_IMAGE:-ghcr.io/pepper178/starrocks-cn:4.1.8-1e8e6de}
-  airflow: &img-airflow ${AIRFLOW_IMAGE:-ghcr.io/pepper178/airflow:3.2.2-229591a}
+  airflow: &img-airflow ${AIRFLOW_IMAGE:-ghcr.io/pepper178/airflow:3.2.2-56e683c}
   git-sync: &img-git-sync ${GIT_SYNC_IMAGE:-ghcr.io/pepper178/git-sync:v4.4.2-348f22e}
   metabase: &img-metabase ${METABASE_IMAGE:-ghcr.io/pepper178/metabase:v0.64.9.3-d5011b4}
   python: &img-python ${PYTHON_IMAGE:-ghcr.io/pepper178/python:3.12.16-slim-348f22e}
