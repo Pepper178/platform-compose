@@ -27,6 +27,7 @@ x-images:
   metabase: &img-metabase ${METABASE_IMAGE:-ghcr.io/pepper178/metabase:v0.64.9.3-d5011b4}
   python: &img-python ${PYTHON_IMAGE:-ghcr.io/pepper178/python:3.12.16-slim-348f22e}
   traefik: &img-traefik ${TRAEFIK_IMAGE:-ghcr.io/pepper178/traefik:v3.8.0-348f22e}
+  nginx: &img-nginx ${NGINX_IMAGE:-ghcr.io/pepper178/nginx:1.31.7-alpine-slim-d882805}
 
 x-init: &init
   restart: "no"
@@ -206,7 +207,7 @@ services:
       - starrocks-fe-meta:/opt/starrocks/fe/meta
     ports:
       - "${BIND_ADDRESS:?run make env}:${STARROCKS_PORT:-9030}:9030"   # MySQL protocol (DBeaver, dbt from a laptop)
-      # FE web UI: ${PLATFORM_URL}/starrocks (traefik)
+      # FE web UI: ${PLATFORM_URL}/starrocks (traefik -> starrocks-ui)
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8030/api/health >/dev/null"]
       interval: 10s
@@ -214,6 +215,18 @@ services:
       retries: 30
     depends_on:
       silo-init: {condition: service_completed_successfully}
+
+  # Adds the /starrocks prefix to the links of the FE web UI (config/starrocks/ui-proxy.conf)
+  starrocks-ui:
+    image: *img-nginx
+    <<: *logging
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ./config/starrocks/ui-proxy.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      starrocks-fe: {condition: service_healthy}
 
   starrocks-cn:
     image: *img-starrocks-cn
